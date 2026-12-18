@@ -1,0 +1,7 @@
+# Regenerable or machine-specific: never commit
+.venv/
+__pycache__/
+memory/
+adapters/
+logs/
+*.pyc

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OwnAI</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161a21; --panel2: #1c212a; --line: #2a303b;
+    --text: #e6e8ec; --dim: #8b93a1; --accent: #6ea8fe; --none: #5c6370;
+    --answer: #5fd08a; --clarify: #f2c14e; --research: #b18cff; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: .5px; }
+  select, button, textarea { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+  select { padding: 5px 8px; }
+  button { padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  label.toggle { display: flex; align-items: center; gap: 6px; color: var(--dim); cursor: pointer; }
+  .pill { padding: 2px 10px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); color: var(--dim); }
+  .pill.up { color: var(--answer); border-color: #2f5f43; }
+  .pill.down { color: var(--bad); border-color: #6a3333; }
+  .pill.busy { color: var(--clarify); border-color: #6a5a2a; }
+  .spacer { flex: 1; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #chat { min-width: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 20px max(18px, calc(50% - 400px)); }
+  .msg { margin: 0 0 18px; }
+  .user { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-left: 15%; white-space: pre-wrap; }
+  .bot { border-left: 3px solid var(--line); padding: 2px 0 2px 14px; }
+  .bot.answer { border-left-color: var(--answer); }
+  .bot.clarify { border-left-color: var(--clarify); }
+  .bot.research { border-left-color: var(--research); }
+  .meta { color: var(--dim); font-size: 12px; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .chip.answer { color: var(--answer); } .chip.clarify { color: var(--clarify); } .chip.research { color: var(--research); }
+  .state { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; }
+  .state .row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 40px; gap: 10px; align-items: center; font-size: 13px; padding: 2px 0; }
+  .state .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state .bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+  .state .fill { height: 100%; background: var(--accent); }
+  .state .row.none .fill { background: var(--none); }
+  .state .row.none .name { color: var(--dim); font-style: italic; }
+  .state .row.fav .name { font-weight: 600; }
+  .state .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .text { white-space: pre-wrap; }
+  .research-box { margin-top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .research-box .step { color: var(--dim); font-size: 12px; }
+  .research-box ol { margin: 4px 0; padding-left: 20px; font-size: 13px; }
+  .research-box a { color: var(--accent); text-decoration: none; }
+  .research-box .final { margin-top: 8px; white-space: pre-wrap; }
+  .error { color: var(--bad); }
+  .working { color: var(--dim); font-style: italic; }
+  #composer { display: flex; gap: 10px; padding: 12px max(18px, calc(50% - 400px)) 16px; border-top: 1px solid var(--line); }
+  #composer textarea { flex: 1; resize: none; height: 46px; padding: 11px 12px; }
+  aside { width: 340px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside section { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0 0 8px; }
+  .kv { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; font-size: 13px; }
+  .kv .k { color: var(--dim); }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .gpu { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .gpu div { height: 100%; background: var(--accent); }
+  #logsec { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #logview { flex: 1; overflow: auto; margin: 8px 0 0; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #c6cad2; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  .lastline { font: 11px ui-monospace, Consolas, monospace; color: var(--dim); word-break: break-all; }
+  .empty { color: var(--dim); text-align: center; margin-top: 18vh; }
+  nav.tabs { display: flex; gap: 2px; }
+  nav.tabs button { border: none; background: none; color: var(--dim); padding: 6px 12px; border-radius: 6px; }
+  nav.tabs button.on { background: var(--panel2); color: var(--text); }
+  .page { flex: 1; display: none; min-width: 0; flex-direction: column; }
+  .page.on { display: flex; }
+  .scroll { flex: 1; overflow-y: auto; padding: 22px max(18px, calc(50% - 460px)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 15px; }
+  .card p.help { margin: 0 0 12px; color: var(--dim); font-size: 13px; }
+  .form { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+  .form label { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 12px; }
+  .form input[type=text], .form input[type=number] { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 120px; }
+  .form .checks { flex-direction: row; gap: 12px; align-items: center; color: var(--text); font-size: 13px; padding-bottom: 7px; }
+  .form .checks span { display: flex; gap: 4px; align-items: center; }
+  button.primary { background: #23406b; border-color: #335d99; }
+  .msgline { margin-top: 8px; font-size: 13px; min-height: 18px; }
+  .msgline.ok { color: var(--answer); } .msgline.err { color: var(--bad); }
+  table.res { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.res th, table.res td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  table.res th:first-child, table.res td:first-child { text-align: left; white-space: normal; }
+  table.res thead th { color: var(--dim); font-weight: 500; }
+  table.res tr.group td { color: var(--dim); text-transform: uppercase; font-size: 11px; letter-spacing: 1px; padding-top: 14px; text-align: left; }
+  table.res td .hint { display: block; color: var(--dim); font-size: 11px; }
+  td.best { color: var(--answer); font-weight: 600; }
+  .datagrid { display: grid; grid-template-columns: 90px repeat(4, 80px); gap: 4px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .datagrid .h { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OwnAI</h1>
+  <nav class="tabs"><button data-tab="chat" class="on">Chat</button><button data-tab="train">Train &amp; test</button><button data-tab="results">Results</button></nav>
+  <label class="toggle chatonly">Model <select id="model"></select></label>
+  <label class="toggle chatonly"><input type="checkbox" id="research" checked> Research tool</label>
+  <div class="spacer"></div>
+  <span id="srv" class="pill">checking…</span>
+</header>
+<main>
+  <div id="chat" class="page on" data-page="chat">
+    <div id="messages"><div class="empty" id="empty">Ask something. Each reply shows the state the model saw, and what it did with it.</div></div>
+    <form id="composer">
+      <textarea id="input" placeholder="Message OwnAI…  (Enter to send, Shift+Enter for a new line)"></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+  </div>
+  <div class="page" data-page="train">
+    <div class="scroll">
+      <div class="card">
+        <h3>Training data</h3>
+        <p class="help">Examples per behavior in each dataset. Quiz = states over a quiz's answer options; chat = states over the model's own 3 answers.</p>
+        <div class="datagrid" id="datagrid"></div>
+      </div>
+      <div class="card">
+        <h3>Full pipeline (unattended)</h3>
+        <p class="help">Build chat data, train a new adapter, restart the server with it, and test it in both formats. Safe to leave running; the chat is unavailable while it trains.</p>
+        <div class="form" data-form="pipeline">
+          <label>Chat questions<input type="number" name="n" value="1200" min="20" max="2800"></label>
+          <label>Adapter name<input type="text" name="name" value=""></label>
+          <label>Learning rate<input type="text" name="lr" value="5e-5"></label>
+          <label>Epochs<input type="number" name="epochs" value="2" step="0.5" min="0.5"></label>
+          <label class="checks"><span><input type="checkbox" name="data" value="feel" checked>quiz data</span><span><input type="checkbox" name="data" value="chat" checked>chat data</span></label>
+          <button class="primary" type="button">Run pipeline</button>
+        </div>
+        <div class="msgline"></div>
+      </div>
+      <div class="card">
+        <h3>Build chat data</h3>
+        <p class="help">The model writes 3 answers per trivia question and its state is measured over them. About 15 minutes per 400 questions. Needs the server on.</p>
+        <div class="form" data-form="chatdata">
+          <label>Questions<input type="number" name="n" value="400" min="20" max="2800"></label>
+          <button type="button">Build</button>
+        </div>
+        <div class="msgline"></div>
+      </div>
+      <div class="card">
+        <h3>Train an adapter</h3>
+        <p class="help">Stops the model server and trains on the GPU (a few minutes). Start the server afterward to use or test it.</p>
+        <div class="form" data-form="train">
+          <label>Adapter name<input type="text" name="name" value=""></label>
+          <label>Learning rate<input type="text" name="lr" value="5e-5"></label>
+          <label>Epochs<input type="number" name="epochs" value="2" step="0.5" min="0.5"></label>
+          <label class="checks"><span><input type="checkbox" name="data" value="feel" checked>quiz data</span><span><input type="checkbox" name="data" value="chat" checked>chat data</span></label>
+          <button type="button">Train</button>
+        </div>
+        <div class="msgline"></div>
+      </div>
+      <div class="card">
+        <h3>Test a model</h3>
+        <p class="help">Runs the chat-format and quiz-format tests plus plain accuracy (about 30–40 minutes). Results appear in the Results tab.</p>
+        <div class="form" data-form="test">
+          <label>Model<select name="model" id="testmodel"></select></label>
+          <button type="button">Run tests</button>
+        </div>
+        <div class="msgline"></div>
+      </div>
+    </div>
+  </div>
+  <div class="page" data-page="results">
+    <div class="scroll">
+      <div class="card">
+        <h3>Results by model</h3>
+        <p class="help">Same held-out questions for every model. Green = best trained model in the row; base is the starting point.</p>
+        <div id="results">Loading…</div>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <h2>Model server</h2>
+      <div class="kv">
+        <span class="k">Status</span><span id="c-status">…</span>
+        <span class="k">Serving</span><span id="c-models">…</span>
+        <span class="k">GPU</span><span><span id="c-gpu">…</span><div class="gpu"><div id="c-gpubar" style="width:0"></div></div></span>
+      </div>
+      <div class="btns">
+        <button data-srv="start">Start</button>
+        <button data-srv="stop">Stop</button>
+        <button data-srv="restart">Restart</button>
+      </div>
+    </section>
+    <section>
+      <h2>Background job</h2>
+      <div class="kv">
+        <span class="k">Job</span><span id="c-job">none</span>
+      </div>
+      <div class="lastline" id="c-last"></div>
+      <div class="btns">
+        <button id="cancelbtn">Cancel job</button>
+      </div>
+    </section>
+    <section id="logsec">
+      <h2>Logs</h2>
+      <div class="btns" style="margin-top:0">
+        <select id="logname" style="flex:1"></select>
+        <button id="logrefresh">Refresh</button>
+      </div>
+      <pre id="logview">Pick a log.</pre>
+    </section>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let history = [], busy = false, lastStatus = null;
+
+function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+
+// ------------------------------------------------------------ chat
+function addUser(text) {
+  $("empty")?.remove();
+  const el = document.createElement("div");
+  el.className = "msg user"; el.textContent = text;
+  $("messages").appendChild(el);
+}
+
+function addBot(model) {
+  const el = document.createElement("div");
+  el.className = "msg bot";
+  el.innerHTML = `<div class="meta"><span>${esc(model)}</span><span class="b"></span><span class="q"></span></div>
+    <div class="slot-state"><div class="working">measuring its state…</div></div>
+    <div class="text"></div><div class="slot-research"></div>`;
+  $("messages").appendChild(el);
+  return el;
+}
+
+function renderState(el, cands, split) {
+  const fav = split.indexOf(Math.max(...split));
+  const rows = cands.map((c, i) => {
+    const none = i === cands.length - 1;
+    return `<div class="row ${none ? "none" : ""} ${i === fav ? "fav" : ""}">
+      <span class="name" title="${esc(c)}">${esc(c)}</span>
+      <div class="bar"><div class="fill" style="width:${(split[i] * 100).toFixed(1)}%"></div></div>
+      <span class="val">${split[i].toFixed(2)}</span></div>`;
+  }).join("");
+  el.querySelector(".slot-state").innerHTML = `<div class="state">${rows}</div>`;
+}
+
+function researchBox(el) {
+  let box = el.querySelector(".research-box");
+  if (!box) {
+    box = document.createElement("div"); box.className = "research-box";
+    box.innerHTML = `<div class="step">researching…</div><ol></ol><div class="final"></div>`;
+    el.querySelector(".slot-research").appendChild(box);
+  }
+  return box;
+}
+
+async function send(text) {
+  busy = true; $("send").disabled = true;
+  addUser(text);
+  const model = $("model").value;
+  const el = addBot(model);
+  const scroll = () => $("messages").scrollTop = $("messages").scrollHeight;
+  scroll();
+  let final = "";
+  try {
+    const res = await fetch("/api/turn", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history, model, research: $("research").checked }) });
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "question" && ev.text.trim() !== text.trim()) el.querySelector(".q").textContent = "→ " + ev.text;
+        if (ev.type === "state") { renderState(el, ev.candidates, ev.split); el.querySelector(".text").innerHTML = '<span class="working">replying…</span>'; }
+        if (ev.type === "reply") {
+          el.classList.add(ev.behavior);
+          el.querySelector(".b").innerHTML = `<span class="chip ${ev.behavior}">${{answer: "answered", clarify: "asked", research: "wants to research"}[ev.behavior]}</span>`;
+          el.querySelector(".text").textContent = ev.text;
+        }
+        if (ev.type === "tool_off") researchBox(el).querySelector(".step").textContent = "research is switched off; answering without it…";
+        if (ev.type === "research_start") researchBox(el);
+        if (ev.type === "queries") researchBox(el).querySelector(".step").textContent = "searching: " + ev.queries.join("  |  ");
+        if (ev.type === "source") {
+          const li = document.createElement("li");
+          li.innerHTML = `<a href="${esc(ev.url)}" target="_blank" rel="noopener">${esc(ev.title || ev.url)}</a>`;
+          researchBox(el).querySelector("ol").appendChild(li);
+        }
+        if (ev.type === "reading") researchBox(el).querySelector(".step").textContent += "  — reading sources and answering…";
+        if (ev.type === "answer") { const b = researchBox(el); b.querySelector(".final").textContent = ev.text; b.querySelector(".step").textContent += "  — done"; }
+        if (ev.type === "error") el.querySelector(".text").innerHTML += `<div class="error">${esc(ev.text)}</div>`;
+        if (ev.type === "done") final = ev.content;
+        scroll();
+      }
+    }
+  } catch (e) {
+    el.querySelector(".text").innerHTML += `<div class="error">${esc(String(e))}</div>`;
+  }
+  if (final) history.push({ role: "user", content: text }, { role: "assistant", content: final });
+  history = history.slice(-12);
+  busy = false; $("send").disabled = !(lastStatus && lastStatus.server);
+}
+
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("input").value.trim();
+  if (!text || busy) return;
+  $("input").value = ""; send(text);
+});
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+
+// ------------------------------------------------------------ control panel
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+async function refreshStatus() {
+  let s;
+  try { s = await api("/api/status"); } catch { $("srv").textContent = "app offline"; $("srv").className = "pill down"; return; }
+  lastStatus = s;
+  const pill = $("srv");
+  if (s.server) { pill.textContent = "model server up"; pill.className = "pill up"; }
+  else if (s.starting) { pill.textContent = "server starting…"; pill.className = "pill busy"; }
+  else { pill.textContent = "model server off"; pill.className = "pill down"; }
+  $("c-status").textContent = s.server ? "running" : (s.starting ? "starting…" : "stopped");
+  $("c-models").textContent = s.models.length ? s.models.map(m => m === s.base ? "base" : m).join(", ") : "—";
+  if (s.gpu) {
+    $("c-gpu").textContent = `${s.gpu.util}% busy · ${(s.gpu.used / 1024).toFixed(1)} of ${(s.gpu.total / 1024).toFixed(1)} GB`;
+    $("c-gpubar").style.width = s.gpu.util + "%";
+  }
+  const j = s.job;
+  $("c-job").textContent = j ? `${j.name} (${j.running ? "running" : "finished"})` : "none";
+  $("c-last").textContent = j && j.last ? j.last : "";
+  $("cancelbtn").disabled = !(j && j.running);
+  document.querySelectorAll("[data-form] button").forEach(b => b.disabled = !!(j && j.running));
+  const tm = $("testmodel"), tcur = tm.value;
+  const thtml = s.models.map(m => `<option value="${esc(m)}">${m === s.base ? "base" : esc(m)}</option>`).join("");
+  if (tm.dataset.html !== thtml) { tm.innerHTML = thtml; tm.dataset.html = thtml; if (s.models.includes(tcur)) tm.value = tcur; }
+  suggestName(s.adapters);
+
+  // model menu: keep the current choice when possible
+  const sel = $("model"), cur = sel.value;
+  const opts = s.models.length ? s.models : [s.base];
+  const html = opts.map(m => `<option value="${esc(m)}">${m === s.base ? "base (Qwen3.5-4B)" : esc(m)}</option>`).join("");
+  if (sel.dataset.html !== html) {
+    sel.innerHTML = html; sel.dataset.html = html;
+    const saved = localStorageGet("ownai-model");
+    sel.value = opts.includes(cur) ? cur : (opts.includes(saved) ? saved : opts[opts.length - 1]);
+  }
+  if (!busy) $("send").disabled = !s.server;
+}
+
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+$("model").addEventListener("change", () => localStorageSet("ownai-model", $("model").value));
+
+document.querySelectorAll("[data-srv]").forEach(b => b.addEventListener("click", async () => {
+  const action = b.dataset.srv;
+  if (action !== "start" && !confirm(`${action === "stop" ? "Stop" : "Restart"} the model server?`)) return;
+  await api(`/api/server/${action}`, { method: "POST" });
+  setTimeout(refreshStatus, 1500);
+}));
+// ------------------------------------------------------------ tabs
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.dataset.page === b.dataset.tab));
+  document.querySelectorAll(".chatonly").forEach(x => x.style.visibility = b.dataset.tab === "chat" ? "" : "hidden");
+  if (b.dataset.tab === "results") refreshResults();
+  if (b.dataset.tab === "train") refreshData();
+}));
+
+// ------------------------------------------------------------ train & test
+function suggestName(adapters) {
+  const nums = adapters.map(a => +(a.match(/^feel_v(\d+)$/) || [0, 0])[1]);
+  const n = Math.max(0, ...nums) + 1;
+  document.querySelectorAll('[data-form] input[name=name]').forEach(i => { if (!i.dataset.touched) i.value = "feel_v" + n; });
+}
+document.querySelectorAll('[data-form] input[name=name]').forEach(i => i.addEventListener("input", () => i.dataset.touched = "1"));
+
+function formValues(form) {
+  const v = { data: [] };
+  form.querySelectorAll("input, select").forEach(i => {
+    if (i.type === "checkbox") { if (i.checked) v.data.push(i.value); }
+    else if (i.type === "number") v[i.name] = Number(i.value);
+    else if (i.name === "lr") v.lr = Number(i.value);
+    else v[i.name] = i.value;
+  });
+  return v;
+}
+
+const FORM_ACTIONS = {
+  pipeline: { url: "/api/pipeline", ask: v => `Run the full pipeline: ${v.n} chat questions, train ${v.name}, restart the server, test it? Takes about 1.5–2.5 hours.`, done: "Pipeline started. Watch it under Background job and in the 'pipeline' log." },
+  chatdata: { url: "/api/chatdata", ask: v => `Build chat data from ${v.n} questions?`, done: "Building. Watch it in the 'chatdata' log." },
+  train:    { url: "/api/train", ask: v => `Stop the server and train ${v.name}?`, done: "Training. Watch it in the log; start the server when it finishes." },
+  test:     { url: "/api/test", ask: v => `Run all tests on ${v.model}? About 30–40 minutes.`, done: "Testing. Results will appear in the Results tab." },
+};
+document.querySelectorAll("[data-form]").forEach(form => {
+  const kind = form.dataset.form, line = form.parentElement.querySelector(".msgline");
+  form.querySelector("button").addEventListener("click", async () => {
+    const v = formValues(form), a = FORM_ACTIONS[kind];
+    if (!confirm(a.ask(v))) return;
+    line.className = "msgline"; line.textContent = "Starting…";
+    try {
+      await api(a.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
+      line.className = "msgline ok"; line.textContent = a.done;
+      const log = { pipeline: "pipeline", chatdata: "chatdata", train: "train_" + v.name, test: "run" }[kind];
+      setTimeout(async () => { await refreshLogs(); $("logname").value = log; showLog(); }, 2500);
+    } catch (e) { line.className = "msgline err"; line.textContent = e.message; }
+    setTimeout(refreshStatus, 1500);
+  });
+});
+
+async function refreshData() {
+  const d = await api("/api/data").catch(() => null);
+  if (!d) return;
+  const rows = [["", "answer", "clarify", "research", "total"]];
+  for (const [name, label] of [["feel", "Quiz"], ["chat", "Chat"]]) {
+    const k = d[name]; rows.push([label, k.answer, k.clarify, k.research, k.answer + k.clarify + k.research]);
+  }
+  $("datagrid").innerHTML = rows.map((r, i) => r.map(c => `<span class="${i === 0 ? "h" : ""}">${c}</span>`).join("")).join("");
+}
+
+// ------------------------------------------------------------ results
+const METRICS = [
+  ["group", "Chat format (its own answers)"],
+  ["chat", "tag_sensitivity", "Tag sensitivity", "flat minus peaked; higher = reads its state", "hi", true],
+  ["chat", "confidently_wrong", "Answered when its favorite was wrong", "lower is better", "lo"],
+  ["chat", "wasted_research", "Researched when it would have been right", "lower is better", "lo"],
+  ["chat", "peaked_fav_answer", "Answers when its state is clearly confident", "higher is better", "hi"],
+  ["chat", "research_rate", "Research rate", "", ""],
+  ["group", "Quiz format"],
+  ["quiz", "tag_sensitivity", "Tag sensitivity", "", "hi", true],
+  ["quiz", "confidently_wrong", "Answered when its favorite was wrong", "", "lo"],
+  ["quiz", "wasted_research", "Researched when it would have been right", "", "lo"],
+  ["quiz", "accuracy", "Plain accuracy, no state", "base model is the bar", "hi"],
+];
+async function refreshResults() {
+  const rows = await api("/api/results").catch(() => []);
+  if (!rows.length) { $("results").textContent = "No results yet."; return; }
+  const fmt = (x, signed) => x == null ? "—" : (signed && x > 0 ? "+" : "") + Math.round(x * 100) + "%";
+  let html = `<table class="res"><thead><tr><th></th>${rows.map(r => `<th>${esc(r.label)}</th>`).join("")}</tr></thead><tbody>`;
+  for (const m of METRICS) {
+    if (m[0] === "group") { html += `<tr class="group"><td colspan="${rows.length + 1}">${m[1]}</td></tr>`; continue; }
+    const [fmtKey, key, name, hint, dir, signed] = m;
+    const vals = rows.map(r => r[fmtKey]?.[key]);
+    // "best" is judged among trained models only; base is the reference point
+    const nums = rows.filter(r => r.label !== "base").map(r => r[fmtKey]?.[key]).filter(v => v != null);
+    const best = !dir || !nums.length ? null : (dir === "hi" ? Math.max(...nums) : Math.min(...nums));
+    html += `<tr><td>${name}${hint ? `<span class="hint">${hint}</span>` : ""}</td>` +
+      vals.map((v, i) => `<td class="${v != null && v === best && nums.length > 1 && rows[i].label !== "base" ? "best" : ""}">${fmt(v, signed)}</td>`).join("") + "</tr>";
+  }
+  $("results").innerHTML = html + "</tbody></table>";
+}
+$("cancelbtn").addEventListener("click", async () => {
+  if (!confirm("Cancel the running job?")) return;
+  await api("/api/job/cancel", { method: "POST" }); setTimeout(refreshStatus, 1000);
+});
+
+async function refreshLogs() {
+  const names = await api("/api/logs").catch(() => []);
+  const sel = $("logname"), cur = sel.value;
+  sel.innerHTML = names.map(n => `<option>${esc(n)}</option>`).join("");
+  if (names.includes(cur)) sel.value = cur;
+  showLog();
+}
+async function showLog() {
+  const n = $("logname").value; if (!n) return;
+  const v = $("logview"), atBottom = v.scrollTop + v.clientHeight >= v.scrollHeight - 20;
+  const r = await api(`/api/log/${encodeURIComponent(n)}`).catch(e => ({ text: e.message }));
+  v.textContent = r.text || "(empty)";
+  if (atBottom) v.scrollTop = v.scrollHeight;
+}
+$("logname").addEventListener("change", showLog);
+$("logrefresh").addEventListener("click", refreshLogs);
+
+refreshStatus(); refreshLogs();
+setInterval(refreshStatus, 4000);
+setInterval(() => { if (lastStatus?.job?.running) showLog(); }, 5000);
+</script>
+</body>
+</html>
